@@ -1,0 +1,20 @@
+# Крок 1.2. TTL — час життя ключа. Потрібен крок 1.1 (ключ user:1001:name).
+# Рядки "#! sleep N" — пауза (виконує demo.sh; у redis-cli такої команди немає — просто зачекайте).
+SET session:abc123 "user_id:1001"
+EXPIRE session:abc123 10
+TTL session:abc123
+#! sleep 4
+TTL session:abc123
+GET session:abc123
+#! sleep 7
+# Ключа вже немає: TTL = -2, GET = (nil)
+TTL session:abc123
+GET session:abc123
+# SETEX = значення + TTL однією командою (атомарно, на відміну від SET + EXPIRE)
+SETEX session:xyz789 30 "user_id:1002"
+TTL session:xyz789
+# SETEX з Redis 2.6.12 вважається deprecated — у новому коді те саме пишуть як SET ... EX
+SET session:xyz789 "user_id:1002" EX 30
+TTL session:xyz789
+# -1 = ключ є, але безстроковий
+TTL user:1001:name

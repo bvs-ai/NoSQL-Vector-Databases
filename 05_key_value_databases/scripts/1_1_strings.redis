@@ -1,0 +1,16 @@
+# Крок 1.1. Рядки: базова модель ключ-значення.
+# Запуск: ./demo.sh step 1.1 — або набирати руками в ./demo.sh cli
+SET user:1001:name "Alice"
+GET user:1001:name
+# Число повертається рядком "29": окремого числового типу немає
+SET user:1001:age 29
+GET user:1001:age
+SET user:1002:name "Bob"
+SET user:1002:age 34
+# KEYS перебирає ВСЮ базу і блокує сервер — у production тільки SCAN
+KEYS user:*
+# SCAN — порціями; курсор "0" у відповіді = обійшли все
+SCAN 0 MATCH user:* COUNT 100
+DEL user:1002:name
+EXISTS user:1002:name
+EXISTS user:1001:name

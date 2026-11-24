@@ -1,0 +1,17 @@
+# Крок 1.5. Хеші — об'єкт в одному ключі. Потрібен крок 1.1 (ключ user:1001:name).
+HSET user:1001 name "Alice" email "alice@example.com" age 29
+HGET user:1001 name
+HGETALL user:1001
+HKEYS user:1001
+HVALS user:1001
+# HSET повертає кількість НОВИХ полів: age вже було → 0
+HSET user:1001 age 30
+HDEL user:1001 age
+HGETALL user:1001
+# Компактне зберігання і пам'ять
+OBJECT ENCODING user:1001
+MEMORY USAGE user:1001
+MEMORY USAGE user:1001:name
+# user:1001 (хеш) і user:1001:name (рядок) — різні ключі; хеш-команда над рядком → WRONGTYPE
+# x — будь-яке ім'я поля (HGET вимагає два аргументи); до поля справа не дійде: Redis спершу перевіряє тип ключа
+HGET user:1001:name x

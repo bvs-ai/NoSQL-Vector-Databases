@@ -1,0 +1,113 @@
+# Тема 5, частина 4: master + 2 репліки + 3 Sentinel.
+# Образ — офіційний redis:7.2-alpine, як у конспекті (не bitnami/redis: Bitnami з 2025 р.
+# лишив безкоштовно тільки тег latest «для розробки»).
+#
+# ФІКСОВАНІ IP замість імен хостів. Після `docker stop redis-master` ім'я redis-master зникає з DNS
+# Docker, і його пошук може «висіти» до 10 с (запит іде до зовнішнього DNS). Redis робить цей пошук
+# синхронно — у цей час Sentinel і репліки не відповідають, Sentinel входить у TILT, і failover
+# зривається (-failover-abort-no-good-slave). З IP-адресами DNS у Redis не задіяний взагалі.
+# Підсеть можна змінити: SENTINEL_NET=10.77.0 ./demo.sh s-up
+#
+# Порти на хост НЕ відкриваються: усі команди йдуть через docker exec, а Python-клієнт працює
+# всередині мережі redis-net. Так немає конфлікту з app-redis із частин 1–3 (порт 6379),
+# а Sentinel однаково повідомляє клієнтам внутрішні IP-адреси Docker.
+
+name: redis-sentinel
+
+x-sentinel: &sentinel
+  image: redis:7.2-alpine
+  # Конфіг Sentinel складається при старті: Sentinel переписує свій файл, тому він має бути
+  # доступний на запис (/tmp у контейнері), а не змонтований read-only.
+  command:
+    - sh
+    - -c
+    - |
+      cat > /tmp/sentinel.conf <<'CONF'
+      port 26379
+      sentinel monitor mymaster ${SENTINEL_NET:-10.89.0}.10 6379 2
+      sentinel down-after-milliseconds mymaster 5000
+      sentinel failover-timeout mymaster 30000
+      sentinel parallel-syncs mymaster 1
+      CONF
+      exec redis-sentinel /tmp/sentinel.conf
+  depends_on:
+    - redis-master
+    - redis-replica-1
+    - redis-replica-2
+
+services:
+  redis-master:
+    image: redis:7.2-alpine
+    container_name: redis-master
+    command: redis-server --appendonly yes
+    networks:
+      redis-net:
+        ipv4_address: ${SENTINEL_NET:-10.89.0}.10
+
+  redis-replica-1:
+    image: redis:7.2-alpine
+    container_name: redis-replica-1
+    command: redis-server --replicaof ${SENTINEL_NET:-10.89.0}.10 6379 --appendonly yes
+    depends_on:
+      - redis-master
+    networks:
+      redis-net:
+        ipv4_address: ${SENTINEL_NET:-10.89.0}.11
+
+  redis-replica-2:
+    image: redis:7.2-alpine
+    container_name: redis-replica-2
+    command: redis-server --replicaof ${SENTINEL_NET:-10.89.0}.10 6379 --appendonly yes
+    depends_on:
+      - redis-master
+    networks:
+      redis-net:
+        ipv4_address: ${SENTINEL_NET:-10.89.0}.12
+
+  sentinel-1:
+    <<: *sentinel
+    container_name: sentinel-1
+    networks:
+      redis-net:
+        ipv4_address: ${SENTINEL_NET:-10.89.0}.21
+
+  sentinel-2:
+    <<: *sentinel
+    container_name: sentinel-2
+    networks:
+      redis-net:
+        ipv4_address: ${SENTINEL_NET:-10.89.0}.22
+
+  sentinel-3:
+    <<: *sentinel
+    container_name: sentinel-3
+    networks:
+      redis-net:
+        ipv4_address: ${SENTINEL_NET:-10.89.0}.23
+
+  # Python-клієнт у тій самій мережі.
+  # Він звертається до Sentinel за іменами sentinel-1..3 — ці контейнери не зупиняються.
+  sentinel-py:
+    image: python:3.12-slim
+    container_name: sentinel-py
+    environment:
+      - PYTHONUNBUFFERED=1
+    volumes:
+      - ./scripts:/scripts:ro
+    working_dir: /scripts
+    # redis-py ставиться при старті (без docker build — не потрібен buildx); ~10 с при першому запуску.
+    command: sh -c "pip install -q --root-user-action=ignore --disable-pip-version-check redis==8.1.0 && sleep infinity"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import redis"]
+      interval: 2s
+      retries: 60
+    networks:
+      - redis-net
+
+networks:
+  redis-net:
+    name: redis-net        # без name Compose назве мережу redis-sentinel_redis-net
+    driver: bridge
+    ipam:
+      config:
+        - subnet: ${SENTINEL_NET:-10.89.0}.0/24

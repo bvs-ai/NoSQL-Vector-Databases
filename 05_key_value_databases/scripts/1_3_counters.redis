@@ -1,0 +1,8 @@
+# Крок 1.3. Атомарні лічильники. Далі — крок 1.4 (1_4_race.py): що буде без INCR.
+SET page:home:views 0
+INCR page:home:views
+INCR page:home:views
+INCR page:home:views
+GET page:home:views
+INCRBY page:home:views 10
+DECR page:home:views
