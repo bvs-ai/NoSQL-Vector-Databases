@@ -1,0 +1,6 @@
+sentence-transformers==5.1.1
+numpy
+scikit-learn
+chromadb==1.1.1
+qdrant-client==1.15.1
+pinecone==7.3.0

@@ -1,0 +1,50 @@
+# Тема 6: Qdrant (частина 3) + контейнер з Python для всіх скриптів (частини 1–4).
+# Python-контейнер потрібен, щоб не ставити torch / sentence-transformers / chromadb на хост.
+# Скрипти можна запускати і з хоста (pip install -r scripts/requirements.txt на своїй машині):
+# Qdrant доступний на localhost:6333.
+
+name: vector-intro
+
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.15.5
+    container_name: qdrant
+    ports:
+      - "${QDRANT_PORT:-6333}:6333"   # REST + Dashboard: http://localhost:6333/dashboard
+    volumes:
+      - qdrant-storage:/qdrant/storage
+    restart: unless-stopped
+
+  # Python 3.12 + бібліотеки. Залежності ставляться ОДИН раз у venv на томі (перший старт
+  # 2–4 хв: torch CPU ~200 МБ), далі контейнер стартує за секунди. Модель Hugging Face
+  # кешується в томі hf-cache.
+  py:
+    image: python:3.12-slim
+    container_name: vector-py
+    environment:
+      - QDRANT_HOST=qdrant
+      - PINECONE_API_KEY=${PINECONE_API_KEY:-}
+      - PYTHONUNBUFFERED=1
+      - HF_HOME=/hf-cache
+      - TOKENIZERS_PARALLELISM=false
+    volumes:
+      - ./scripts:/scripts
+      - venv:/venv
+      - hf-cache:/hf-cache
+    working_dir: /scripts
+    command: >
+      sh -c "[ -f /venv/.ready ] || (python -m venv /venv &&
+      /venv/bin/pip install -q --disable-pip-version-check torch --index-url https://download.pytorch.org/whl/cpu &&
+      /venv/bin/pip install -q --disable-pip-version-check -r /scripts/requirements.txt &&
+      touch /venv/.ready) && sleep infinity"
+    healthcheck:
+      test: ["CMD", "test", "-f", "/venv/.ready"]
+      interval: 5s
+      retries: 120
+    depends_on:
+      - qdrant
+
+volumes:
+  qdrant-storage:
+  venv:
+  hf-cache:
