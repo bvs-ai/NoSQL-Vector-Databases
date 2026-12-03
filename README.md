@@ -12,6 +12,7 @@
 | 5 | Key-value на прикладі Redis: базові команди, Sorted Set і HyperLogLog, Pub/Sub і Streams, Sentinel | [`05_key_value_databases`](05_key_value_databases/) |
 | 6 | Вступ до векторних БД: ембединги й метрики, Chroma, Qdrant (фільтри, HNSW проти точного пошуку), Pinecone | [`06_vector_databases_intro`](06_vector_databases_intro/) |
 | 7 | Векторний пошук: ANN-індекси у FAISS (HNSW, IVF, PQ), chunking, гібридний пошук (BM25, RRF, Qdrant) | [`07_vector_databases_continued`](07_vector_databases_continued/) |
+| 8 | Вступ до графових БД на прикладі Neo4j: `CREATE` і `MERGE`, Cypher (`MATCH`, `OPTIONAL MATCH`, `WITH`), шляхи змінної довжини і `shortestPath`, індекси, `EXPLAIN` і `PROFILE` | [`08_graph_databases_intro`](08_graph_databases_intro/) |
 
 ## Що потрібно
 
