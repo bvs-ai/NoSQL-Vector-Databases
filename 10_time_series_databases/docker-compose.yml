@@ -1,0 +1,118 @@
+# Тема 10: InfluxDB 2.7 і InfluxDB 3 Core поруч + одна Grafana + симулятор, що пише в обидві бази.
+#   InfluxDB 2 — http://localhost:8086 (UI вбудований; admin / adminpassword), мова запитів Flux
+#   InfluxDB 3 — http://localhost:8181 (лише API; токен нижче), мова запитів SQL
+#   Grafana    — http://localhost:3000 (admin / admin), data source обох версій уже підключено
+# Токени фіксовані — зручно для навчання, у production так не роблять.
+
+name: tsdb-mix
+
+x-token2: &token2 mytoken-change-me-in-production
+x-token3: &token3 apiv3_mytoken-change-me-in-production
+
+services:
+  influxdb2:
+    image: influxdb:2.7
+    container_name: mix-influxdb2
+    ports:
+      - "8086:8086"
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: admin
+      DOCKER_INFLUXDB_INIT_PASSWORD: adminpassword
+      DOCKER_INFLUXDB_INIT_ORG: myorg
+      DOCKER_INFLUXDB_INIT_BUCKET: metrics
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: *token2
+      DOCKER_INFLUXDB_INIT_RETENTION: 0                         # 0 = безстроково
+      INFLUXD_STORAGE_CACHE_SNAPSHOT_WRITE_COLD_DURATION: 10s   # бонус: кеш → TSM-файл через 10 с тиші (типово 10 хв)
+      INFLUXD_STORAGE_CACHE_MAX_MEMORY_SIZE: 268435456          # кеш запису ≤ 256 МБ (типово 1 ГБ)
+    volumes:
+      - influxdb2_data:/var/lib/influxdb2
+      - influxdb2_config:/etc/influxdb2
+      - ./scripts:/scripts:ro                                   # .lp і .flux для ./demo.sh
+    mem_limit: 768m
+    networks: [monitoring]
+    healthcheck:
+      test: ["CMD-SHELL", "influx ping >/dev/null 2>&1 && influx bucket list -n metrics >/dev/null 2>&1"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+
+  influxdb3:
+    image: influxdb:3.12.3-core
+    container_name: mix-influxdb3
+    command:
+      - influxdb3
+      - serve
+      - --node-id=node0
+      - --object-store=file                 # Parquet-файли на диску (том influxdb3_data)
+      - --data-dir=/var/lib/influxdb3/data
+      - --admin-token-file=/etc/influxdb3/admin-token.json
+      - --exec-mem-pool-size=256MB          # пам'ять: типово — частка RAM хоста; тут обмежуємо
+      - --file-cache-size=128MB
+      - --force-snapshot-mem-size=128MB
+      - --gen1-duration=1m                  # один Parquet-файл покриває 1 хв (типово 10 хв)
+      - --wal-snapshot-size=10              # WAL → Parquet кожні ~10 с (типово ≈ 10 хв)
+    environment:
+      INFLUXDB3_AUTH_TOKEN: *token3         # для CLI influxdb3 усередині контейнера (./demo.sh sql …)
+    ports:
+      - "8181:8181"
+    volumes:
+      - influxdb3_data:/var/lib/influxdb3
+      - ./scripts:/scripts:ro
+      - ./admin-token.json:/etc/influxdb3/admin-token.json:ro
+    mem_limit: 768m
+    networks: [monitoring]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8181/health -H \"Authorization: Bearer $$INFLUXDB3_AUTH_TOKEN\" >/dev/null"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+
+  grafana:
+    image: grafana/grafana:12.2.1
+    container_name: mix-grafana
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro   # data source InfluxDB 3 (SQL) і InfluxDB 2 (Flux)
+    mem_limit: 512m
+    networks: [monitoring]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/api/health | grep -q ok"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+
+  # симулятор датчиків (./demo.sh sensor) і клієнт для Python-скриптів; лише стандартна бібліотека
+  sensor:
+    image: python:3.12-slim
+    container_name: mix-sensor
+    profiles: ["client"]
+    environment:
+      INFLUX2_URL: http://influxdb2:8086     # усередині мережі Docker — ім'я сервісу, не localhost
+      INFLUX2_TOKEN: *token2
+      INFLUX3_URL: http://influxdb3:8181
+      INFLUX3_TOKEN: *token3
+      GRAFANA_URL: http://grafana:3000
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ./scripts:/scripts:ro
+      - ./grafana:/grafana:ro
+      - influxdb2_data:/influx2:ro           # бонус: розмір TSM-файлів InfluxDB 2
+    command: ["python", "-u", "/scripts/sensor.py"]
+    networks: [monitoring]
+    depends_on:
+      influxdb2:
+        condition: service_healthy
+      influxdb3:
+        condition: service_healthy
+
+volumes:
+  influxdb2_data:
+  influxdb2_config:
+  influxdb3_data:
+  grafana_data:
+
+networks:
+  monitoring:

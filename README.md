@@ -14,6 +14,7 @@
 | 7 | Векторний пошук: ANN-індекси у FAISS (HNSW, IVF, PQ), chunking, гібридний пошук (BM25, RRF, Qdrant) | [`07_vector_databases_continued`](07_vector_databases_continued/) |
 | 8 | Вступ до графових БД на прикладі Neo4j: `CREATE` і `MERGE`, Cypher (`MATCH`, `OPTIONAL MATCH`, `WITH`), шляхи змінної довжини і `shortestPath`, індекси, `EXPLAIN` і `PROFILE` | [`08_graph_databases_intro`](08_graph_databases_intro/) |
 | 9 | Графові БД, продовження (Neo4j + APOC + GDS): схема під запити, супер-вузли і `PROFILE`, вузли-агрегатори й лічильник, APOC (`periodic.iterate`, `load.json`, тригери), GDS (PageRank, Дейкстра) | [`09_graph_databases_continued`](09_graph_databases_continued/) |
+| 10 | Бази часових рядів: InfluxDB 2 і InfluxDB 3 поруч — Line Protocol і кардинальність, вікна (tumbling, sliding) на Flux і SQL, Grafana, downsampling через Task | [`10_time_series_databases`](10_time_series_databases/) |
 
 ## Що потрібно
 

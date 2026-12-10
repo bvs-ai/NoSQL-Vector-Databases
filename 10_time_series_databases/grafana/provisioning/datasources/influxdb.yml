@@ -1,0 +1,29 @@
+# Data source, які Grafana створює сама під час старту (provisioning) — ті самі поля, що у формі
+# Connections → Data sources → Add data source → InfluxDB. URL — ім'я сервісу в мережі Docker, не localhost.
+apiVersion: 1
+
+datasources:
+  - name: InfluxDB 3 (SQL)               # основний: усі панелі дашборду
+    uid: influxdb3-sql
+    type: influxdb
+    access: proxy
+    url: http://influxdb3:8181
+    isDefault: true
+    jsonData:
+      version: SQL                       # Query language: SQL
+      dbName: metrics                    # Database
+      insecureGrpc: true                 # Insecure Connection: без TLS
+    secureJsonData:
+      token: apiv3_mytoken-change-me-in-production
+
+  - name: InfluxDB 2 (Flux)              # запасний: панелей на ньому немає, можна писати Flux у Explore
+    uid: influxdb2-flux
+    type: influxdb
+    access: proxy
+    url: http://influxdb2:8086
+    jsonData:
+      version: Flux                      # Query language: Flux
+      organization: myorg
+      defaultBucket: metrics
+    secureJsonData:
+      token: mytoken-change-me-in-production
